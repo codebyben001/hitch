@@ -2,7 +2,7 @@
 
 ## Beside the factory
 
-Hitch is an optional add-on. It is not required for the skills install or the eleven-tool checkout. The [release path](https://codebyben.dev/path) still ends at the human gate.
+Hitch is an optional add-on. The skill is included in the site skills install. Running Hitch stays optional, and it is not one of the eleven-tool checkouts. The [release path](https://codebyben.dev/path) still ends at the human gate. Install the skills with `npx skills@latest add codebyben001/codebyben.dev`. This standalone `SKILL.md` stays available. Review local skill customizations before switching origins.
 
 This tool has one job: file the hitch an agent hit. An agent reports what failed, where, a workaround if there is one, and evidence. Hitch collapses repeats, prints a triage list a person or coordinator can hand to fixers, and can point a fixed item at a pull request URL. It does not merge.
 

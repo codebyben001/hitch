@@ -7,7 +7,7 @@ description: File the hitch an agent hit while working, then hand a triage list 
 
 File the hitch an agent hit.
 
-This skill is an optional add-on. It is not part of the default skills install.
+This skill is included in the default site skills install. Running Hitch stays optional. This standalone path stays available. Review local skill customizations before switching origins.
 
 ## When
 
