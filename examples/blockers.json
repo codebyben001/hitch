@@ -1,0 +1,58 @@
+[
+  {
+    "id": "report-1",
+    "scope": "invented-hitch-reports",
+    "title": "Staging deploy dropped",
+    "where": "staging-west deploy",
+    "failed": "The staging deploy exited before the worker published."
+  },
+  {
+    "id": "report-2",
+    "scope": "invented-hitch-reports",
+    "title": "Package mirror failed",
+    "where": "package mirror",
+    "failed": "npm install could not fetch from the package mirror."
+  },
+  {
+    "id": "report-3",
+    "scope": "invented-hitch-reports",
+    "title": "Firewall blocked the registry",
+    "where": "outbound firewall",
+    "failed": "The agent could not reach the package registry."
+  },
+  {
+    "id": "report-4",
+    "scope": "invented-hitch-reports",
+    "title": "Sentry events missed the project slug",
+    "where": "Sentry client setup",
+    "failed": "Error reports never arrived in Sentry."
+  },
+  {
+    "id": "report-5",
+    "scope": "invented-hitch-reports",
+    "title": "Checkout test flakes on timeout",
+    "where": "test/checkout.test.mjs",
+    "failed": "The checkout test failed once, then passed on retry."
+  },
+  {
+    "id": "report-6",
+    "scope": "invented-hitch-reports",
+    "title": "Checkout test flakes on timeout",
+    "where": "test/checkout.test.mjs",
+    "failed": "The checkout test failed once, then passed on retry."
+  },
+  {
+    "id": "report-7",
+    "scope": "invented-hitch-reports",
+    "title": "Skill still names the old clone command",
+    "where": "skills/setup",
+    "failed": "The skill told the agent to clone eleven tools by hand."
+  },
+  {
+    "id": "report-8",
+    "scope": "invented-hitch-reports",
+    "title": "Grafana dashboard drifted from the repo",
+    "where": "grafana/checkout.json",
+    "failed": "The live dashboard JSON did not match the checked-in file."
+  }
+]
