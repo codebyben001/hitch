@@ -1,14 +1,52 @@
 # Hitch
 
-## Beside the factory
+The active product is one skill from `codebyben001/codebyben.dev`. For a new task, hand selected blocker reports to Resume on the verified site install page: https://codebyben.dev/plugin.
 
-Hitch is an optional add-on. The skill is included in the site skills install. Running Hitch stays optional, and it is not one of the eleven-tool checkouts. The [release path](https://codebyben.dev/path) still ends at the human gate. Install the skills with `npx skills@latest add codebyben001/codebyben.dev`. This standalone `SKILL.md` stays available. Review local skill customizations before switching origins.
+This repository keeps the standalone `SKILL.md` name and file for upgrades. Hosts that honor it should leave `disable-model-invocation: true`. Public marketplace commands still install v1 until a separately approved release. This page does not claim v2 is already live.
 
-This tool has one job: file the hitch an agent hit. An agent reports what failed, where, a workaround if there is one, and evidence. Hitch collapses repeats, prints a triage list a person or coordinator can hand to fixers, and can point a fixed item at a pull request URL. It does not merge.
+## New task
 
-This is not a hosted fleet service. It does not scan machines. The published sample is invented and scripted. No live model was scored.
+Select the reports. Pass them to Resume as `[{id,scope,title,where,failed}]`. Use a stable id from source order when an id is absent. Scope identifies the work. Store no chat, absolute paths, or secrets.
 
-## One command
+If Resume is unavailable, preserve the original report and install the site skill from https://codebyben.dev/plugin.
+
+Resume groups on the same scope by trimmed lower-case title, location, and failed step, with internal whitespace collapsed. Distinct report ids are sightings. Importing the same sighting again does not add a count.
+
+The synthetic list in `examples/blockers.json` is invented:
+
+```json
+[
+  {
+    "id": "report-5",
+    "scope": "invented-hitch-reports",
+    "title": "Checkout test flakes on timeout",
+    "where": "test/checkout.test.mjs",
+    "failed": "The checkout test failed once, then passed on retry."
+  },
+  {
+    "id": "report-6",
+    "scope": "invented-hitch-reports",
+    "title": "Checkout test flakes on timeout",
+    "where": "test/checkout.test.mjs",
+    "failed": "The checkout test failed once, then passed on retry."
+  }
+]
+```
+
+A private draft for that repeated flake:
+
+- symptom: The checkout test failed once, then passed on retry.
+- impact: The invented checkout path stays unreliable until a person reviews the flake.
+- repeat count: 2
+- evidence: report-5 and report-6
+- next question: Should this invented checkout flake stay open?
+- pull request: `https://github.com/example/invented-factory/pull/4` is text only for linked `hitch-1`. Hitch does not merge it.
+
+The skill never starts this repository, uploads the person’s work here, or requires its checkout. Skills deliver instructions and bundled static resources. They do not install a CLI, provision a Worker, or run a checkout.
+
+## Reproduce the example
+
+These commands reproduce the historical sample. They are a deliberate local reference, not the path for a new task.
 
 ```bash
 git clone https://github.com/codebyben001/hitch.git
@@ -19,10 +57,12 @@ node hitch.mjs demo
 Expected: exit 0. Eight invented reports become seven issues. The checkout flake is reported twice and collapses to one item. The triage list groups the issues by priority. One item is linked to `https://github.com/example/invented-factory/pull/4`. Hitch does not merge that pull request.
 
 ```bash
-node --test test/*.test.mjs
+node --test test/hitch.test.mjs
 ```
 
-## File a report
+## Existing integrations
+
+The Node tracker stays available for an existing local store. Pass `--store` to choose a file. Do not change reports already stored for a person.
 
 ```bash
 node hitch.mjs report \
@@ -39,15 +79,21 @@ node hitch.mjs report \
 
 A later report with the same title, place, and failure is stored as another sighting of the same issue.
 
-## Triage and link
-
 ```bash
 node hitch.mjs triage
 node hitch.mjs link --id hitch-1 --pr https://github.com/example/invented-factory/pull/4
 ```
 
-The default store is `hitch-store.json` in the current directory. Pass `--store` to choose another file.
+The default store is `hitch-store.json` in the current directory.
 
 ## Limits
 
-Hitch does not open, merge, or deploy a pull request. A person decides. Do not put secrets in a report. Hitch refuses a report that looks like a private key or token. Do not scan a system you were not asked to test.
+Hitch does not open, merge, or deploy a pull request. A person decides. Do not put secrets in a report. The historical tracker refuses a report that looks like a private key or token. Do not scan a system you were not asked to test.
+
+Published samples are invented and scripted. No live model was scored. The invented migration stays BLOCK because its checkpoint is stale. A person decides production. Passing checks grant no release authority.
+
+Source: https://github.com/codebyben001/hitch
+Install: https://codebyben.dev/plugin
+Walkthrough: https://codebyben.dev/hitch
+Board: https://codebyben.dev/docs/hitch
+Agent page: https://codebyben.dev/agents/hitch

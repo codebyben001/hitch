@@ -8,6 +8,11 @@ import { fileURLToPath } from "node:url";
 import { runDemo } from "../hitch.mjs";
 
 const cli = fileURLToPath(new URL("../hitch.mjs", import.meta.url));
+const samplePath = fileURLToPath(new URL("../samples/invented-reports.json", import.meta.url));
+const blockersPath = fileURLToPath(new URL("../examples/blockers.json", import.meta.url));
+const skillPath = fileURLToPath(new URL("../SKILL.md", import.meta.url));
+const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
+const fixtureScope = "invented-hitch-reports";
 
 function run(args, cwd) {
   return spawnSync(process.execPath, [cli, ...args], {
@@ -168,6 +173,255 @@ test("link refuses a URL that is not a pull request", () => {
     );
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /PR URL must be an https link/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function collapse(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function nonempty(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function stableId(report, index) {
+  if (nonempty(report.id)) return String(report.id).trim();
+  return `report-${index + 1}`;
+}
+
+function projectResume(reports, imported = []) {
+  const groups = new Map();
+  const order = [];
+  const seen = new Set(imported);
+  reports.forEach((report, index) => {
+    if (!nonempty(report.title) || !nonempty(report.where) || !nonempty(report.failed)) return;
+    const scope = nonempty(report.scope) ? String(report.scope).trim() : fixtureScope;
+    const id = stableId(report, index);
+    if (seen.has(id)) return;
+    seen.add(id);
+    const key = [scope, collapse(report.title), collapse(report.where), collapse(report.failed)].join(
+      "\0",
+    );
+    if (!groups.has(key)) {
+      order.push(key);
+      groups.set(key, {
+        scope,
+        title: String(report.title).trim(),
+        where: String(report.where).trim(),
+        failed: String(report.failed).trim(),
+        sightings: [],
+      });
+    }
+    const group = groups.get(key);
+    if (!group.sightings.includes(id)) group.sightings.push(id);
+  });
+  return {
+    groups: order.map((key) => groups.get(key)),
+    imported: [...seen],
+  };
+}
+
+function sampleReports() {
+  return JSON.parse(readFileSync(samplePath, "utf8")).reports.map((report, index) => ({
+    id: `report-${index + 1}`,
+    scope: fixtureScope,
+    title: report.title,
+    where: report.where,
+    failed: report.failed,
+  }));
+}
+
+function assertNoSensitive(text) {
+  assert.equal(/BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY/.test(text), false);
+  assert.equal(/ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/.test(text), false);
+  assert.equal(/AKIA[0-9A-Z]{16}/.test(text), false);
+  assert.equal(/\/(?:Users|home|tmp|var|opt)\//.test(text), false);
+}
+
+test("Resume projection of the eight invented reports yields seven groups", () => {
+  const sample = JSON.parse(readFileSync(samplePath, "utf8"));
+  const blockers = JSON.parse(readFileSync(blockersPath, "utf8"));
+  assert.equal(sample.reports.length, 8);
+  assert.equal(blockers.length, 8);
+  assert.deepEqual(
+    blockers,
+    sample.reports.map((report, index) => ({
+      id: `report-${index + 1}`,
+      scope: fixtureScope,
+      title: report.title,
+      where: report.where,
+      failed: report.failed,
+    })),
+  );
+  for (const row of blockers) {
+    assert.deepEqual(Object.keys(row).sort(), ["failed", "id", "scope", "title", "where"]);
+  }
+  const projected = projectResume(blockers);
+  assert.equal(projected.groups.length, 7);
+  const flake = projected.groups.find((group) => group.title === "Checkout test flakes on timeout");
+  assert.equal(flake.sightings.length, 2);
+  assert.deepEqual(flake.sightings, ["report-5", "report-6"]);
+  const fromSample = projectResume(sampleReports());
+  assert.deepEqual(
+    fromSample.groups.map((group) => group.sightings),
+    projected.groups.map((group) => group.sightings),
+  );
+  const serialized = JSON.stringify({ blockers, projected });
+  assertNoSensitive(serialized);
+  assert.equal(serialized.includes("chat"), false);
+});
+
+test("location and scope variations stay separate in the Resume projection", () => {
+  const location = projectResume([
+    {
+      id: "report-1",
+      scope: fixtureScope,
+      title: "Checkout test flakes on timeout",
+      where: "test/checkout.test.mjs",
+      failed: "The checkout test failed once, then passed on retry.",
+    },
+    {
+      id: "report-2",
+      scope: fixtureScope,
+      title: "  Checkout   test flakes on timeout ",
+      where: "TEST/checkout.test.mjs",
+      failed: "The checkout test failed once, then passed on retry.",
+    },
+    {
+      id: "report-3",
+      scope: fixtureScope,
+      title: "Checkout test flakes on timeout",
+      where: "test/other.test.mjs",
+      failed: "The checkout test failed once, then passed on retry.",
+    },
+  ]);
+  assert.equal(location.groups.length, 2);
+  assert.deepEqual(location.groups[0].sightings, ["report-1", "report-2"]);
+  assert.deepEqual(location.groups[1].sightings, ["report-3"]);
+
+  const scoped = projectResume([
+    {
+      id: "report-1",
+      scope: "invented-hitch-reports",
+      title: "Checkout test flakes on timeout",
+      where: "test/checkout.test.mjs",
+      failed: "The checkout test failed once, then passed on retry.",
+    },
+    {
+      id: "report-2",
+      scope: "other-invented-fixture",
+      title: "Checkout test flakes on timeout",
+      where: "test/checkout.test.mjs",
+      failed: "The checkout test failed once, then passed on retry.",
+    },
+  ]);
+  assert.equal(scoped.groups.length, 2);
+});
+
+test("absent ids come from source order and a repeated import stays idempotent", () => {
+  const reports = JSON.parse(readFileSync(samplePath, "utf8")).reports.map((report) => ({
+    scope: fixtureScope,
+    title: report.title,
+    where: report.where,
+    failed: report.failed,
+  }));
+  const first = projectResume(reports);
+  assert.equal(first.groups.length, 7);
+  assert.deepEqual(first.groups.find((group) => group.sightings.length === 2).sightings, [
+    "report-5",
+    "report-6",
+  ]);
+  const again = projectResume(reports, first.imported);
+  assert.equal(again.groups.length, 0);
+  const replay = projectResume(
+    first.groups.flatMap((group) =>
+      group.sightings.map((id) => ({
+        id,
+        scope: group.scope,
+        title: group.title,
+        where: group.where,
+        failed: group.failed,
+      })),
+    ),
+    first.imported,
+  );
+  assert.equal(replay.groups.length, 0);
+  const recount = projectResume(sampleReports());
+  const secondPass = projectResume(sampleReports(), recount.imported);
+  assert.equal(recount.groups.length, 7);
+  assert.equal(secondPass.groups.length, 0);
+  assert.deepEqual(
+    recount.groups.map((group) => group.sightings.length).sort(),
+    [1, 1, 1, 1, 1, 1, 2],
+  );
+});
+
+test("linked hitch-1 stays unmerged and the skill hands reports to Resume", () => {
+  const result = runDemo();
+  assert.equal(result.linked.id, "hitch-1");
+  assert.equal(result.merged, false);
+  assert.equal(result.linked.status, "linked");
+  assert.match(result.triage, /not merged/);
+  const skill = readFileSync(skillPath, "utf8");
+  const readme = readFileSync(readmePath, "utf8");
+  const example = readFileSync(blockersPath, "utf8");
+  assert.match(skill, /^name: hitch$/m);
+  assert.match(skill, /^disable-model-invocation: true$/m);
+  assert.match(skill, /Resume/);
+  assert.match(skill, /https:\/\/codebyben\.dev\/plugin/);
+  assert.match(skill, /preserve the original report|keep the original report/i);
+  assert.match(skill, /examples\/blockers\.json/);
+  assert.match(skill, /Do not claim v2 is already live/);
+  assert.equal(/git clone/.test(skill), false);
+  assert.equal(/npx /.test(skill), false);
+  assert.equal(/npm /.test(skill), false);
+  assert.match(readme, /## Reproduce the example/);
+  assert.match(readme, /## Existing integrations/);
+  assert.match(readme, /https:\/\/codebyben\.dev\/plugin/);
+  assert.match(readme, /https:\/\/codebyben\.dev\/hitch/);
+  assert.match(readme, /https:\/\/codebyben\.dev\/docs\/hitch/);
+  assert.match(readme, /https:\/\/codebyben\.dev\/agents\/hitch/);
+  assert.match(readme, /repeat count: 2/);
+  assert.match(readme, /next question:/);
+  assert.equal(/npx /.test(readme), false);
+  assert.equal(/npm /.test(readme), false);
+  assertNoSensitive(skill);
+  assertNoSensitive(readme);
+  assertNoSensitive(example);
+});
+
+test("an existing stored user report stays on the historical tracker", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitch-store-"));
+  try {
+    const store = join(dir, "store.json");
+    const filed = run(
+      [
+        "report",
+        "--store",
+        store,
+        "--title",
+        "Mirror down",
+        "--failed",
+        "install returned 503",
+        "--where",
+        "package mirror",
+        "--evidence",
+        "npm ERR 503",
+      ],
+      dir,
+    );
+    assert.equal(filed.status, 0);
+    const saved = JSON.parse(readFileSync(store, "utf8"));
+    assert.equal(saved.issues.length, 1);
+    assert.equal(saved.issues[0].id, "hitch-1");
+    assert.equal(saved.issues[0].sightings.length, 1);
+    assert.equal(saved.issues[0].status, "open");
+    assert.equal(saved.issues[0].pr, null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
