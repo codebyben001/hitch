@@ -18,7 +18,7 @@ A person selected blocker reports and needs a private draft, not a new Hitch run
 
 1. Take only the selected reports. Do not collect a chat, scan a machine, or read a hosted store.
 2. Pass those reports to Resume in the installed CodeByBen skill. Ask Resume with selected notes in this shape: `[{id,scope,title,where,failed}]`. Use a stable id from source order when an id is absent. Scope identifies the work. Store no chat, absolute paths, or secrets.
-3. If Resume is unavailable, preserve the original report and obtain the site skill from https://codebyben.dev/plugin. Public marketplace commands still install v1 until a separately approved release. Do not claim v2 is already live.
+3. If Resume is unavailable, preserve the original report and obtain the site skill from https://codebyben.dev/plugin. New installs use CodeByBen 2.0.0. Start a fresh session and check that one CodeByBen skill is enabled. If you see an older copy, save your edits before disabling it.
 4. Ask Resume for a private draft with symptom, impact, repeat count, evidence, and the next question. A pull request reference is text only.
 
 Resume groups on the same scope by trimmed lower-case title, location, and failed step, with internal whitespace collapsed. Distinct report ids are sightings. Importing the same sighting again does not add a count.

@@ -2,7 +2,7 @@
 
 The active product is one skill from `codebyben001/codebyben.dev`. For a new task, hand selected blocker reports to Resume on the verified site install page: https://codebyben.dev/plugin.
 
-This repository keeps the standalone `SKILL.md` name and file for upgrades. Hosts that honor it should leave `disable-model-invocation: true`. Public marketplace commands still install v1 until a separately approved release. This page does not claim v2 is already live.
+This repository keeps the standalone `SKILL.md` name and file for upgrades. Hosts that honor it should leave `disable-model-invocation: true`. New installs use CodeByBen 2.0.0. Start a fresh session and check that one CodeByBen skill is enabled. If you see an older copy, save your edits before disabling it.
 
 ## New task
 

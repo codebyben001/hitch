@@ -376,7 +376,10 @@ test("linked hitch-1 stays unmerged and the skill hands reports to Resume", () =
   assert.match(skill, /https:\/\/codebyben\.dev\/plugin/);
   assert.match(skill, /preserve the original report|keep the original report/i);
   assert.match(skill, /examples\/blockers\.json/);
-  assert.match(skill, /Do not claim v2 is already live/);
+  assert.match(skill, /New installs use CodeByBen 2\.0\.0/);
+  assert.match(skill, /Start a fresh session and check that one CodeByBen skill is enabled/);
+  assert.match(skill, /If you see an older copy, save your edits before disabling it/);
+  assert.match(readme, /New installs use CodeByBen 2\.0\.0/);
   assert.equal(/git clone/.test(skill), false);
   assert.equal(/npx /.test(skill), false);
   assert.equal(/npm /.test(skill), false);
