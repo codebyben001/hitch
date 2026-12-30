@@ -189,19 +189,28 @@ function nonempty(value) {
   return typeof value === "string" && value.trim() !== "";
 }
 
-function stableId(report, index) {
+function stableId(report, index, explicitIds) {
   if (nonempty(report.id)) return String(report.id).trim();
-  return `report-${index + 1}`;
+  const base = `report-${index + 1}`;
+  let id = base;
+  for (let suffix = 2; explicitIds.has(id); suffix += 1) {
+    id = `${base}-${suffix}`;
+  }
+  return id;
 }
 
+// Illustrative fixture oracle: generated ids are stable for the same selected batch, not across unrelated batches.
 function projectResume(reports, imported = []) {
   const groups = new Map();
   const order = [];
   const seen = new Set(imported);
+  const explicitIds = new Set(
+    reports.filter((report) => nonempty(report.id)).map((report) => report.id.trim()),
+  );
   reports.forEach((report, index) => {
     if (!nonempty(report.title) || !nonempty(report.where) || !nonempty(report.failed)) return;
     const scope = nonempty(report.scope) ? String(report.scope).trim() : fixtureScope;
-    const id = stableId(report, index);
+    const id = stableId(report, index, explicitIds);
     if (seen.has(id)) return;
     seen.add(id);
     const key = [scope, collapse(report.title), collapse(report.where), collapse(report.failed)].join(
@@ -358,6 +367,42 @@ test("absent ids come from source order and a repeated import stays idempotent",
   assert.deepEqual(
     recount.groups.map((group) => group.sightings.length).sort(),
     [1, 1, 1, 1, 1, 1, 2],
+  );
+});
+
+test("mixed fallback and explicit report identities preserve distinct sightings and replay", () => {
+  const checkout = {
+    scope: fixtureScope, title: "Timeout", where: "test/checkout.mjs", failed: "retry",
+  };
+  const payment = { ...checkout, id: "report-1", where: "test/payment.mjs" };
+  for (const reports of [[checkout, payment], [payment, checkout]]) {
+    const first = projectResume(reports);
+    assert.equal(first.groups.length, 2);
+    assert.deepEqual(first.groups.find((group) => group.where === payment.where).sightings, [
+      "report-1",
+    ]);
+    const checkoutIds = first.groups.find((group) => group.where === checkout.where).sightings;
+    assert.equal(checkoutIds.length, 1);
+    assert.notEqual(checkoutIds[0], "report-1");
+    assert.equal(new Set(first.imported).size, 2);
+    assert.deepEqual(projectResume(reports, first.imported).groups, []);
+  }
+
+  const sameLocation = projectResume([checkout, { ...checkout, id: "report-1" }]);
+  assert.equal(sameLocation.groups.length, 1);
+  assert.equal(sameLocation.groups[0].sightings.length, 2);
+  assert.equal(projectResume([payment, payment]).groups[0].sightings.length, 1);
+
+  const reservedSuffix = projectResume([checkout, payment, { ...payment, id: "report-1-2" }]);
+  assert.equal(reservedSuffix.groups.length, 2);
+  assert.deepEqual(reservedSuffix.groups.find((group) => group.where === payment.where).sightings, [
+    "report-1", "report-1-2",
+  ]);
+  assert.equal(new Set(reservedSuffix.imported).size, 3);
+  assert.deepEqual(
+    projectResume([checkout, payment, { ...payment, id: "report-1-2" }], reservedSuffix.imported)
+      .groups,
+    [],
   );
 });
 
