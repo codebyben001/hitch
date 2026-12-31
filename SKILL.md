@@ -23,6 +23,8 @@ A person selected blocker reports and needs a private draft, not a new Hitch run
 
 Resume groups on the same scope by trimmed lower-case title, location, and failed step, with internal whitespace collapsed. Distinct report ids are sightings. Importing the same sighting again does not add a count.
 
+If an import is interrupted, replay the original selection in its original order, or reuse the ids assigned before the interruption when retrying individual reports. Do not derive new positional ids from a subset or reordered selection. If the original identities cannot be recovered, leave the affected count unconfirmed.
+
 The static synthetic list is `examples/blockers.json`. It is invented and scripted.
 
 This skill never starts this repository, uploads the person’s work here, or requires its checkout. Skills deliver instructions and bundled static resources. They do not install a CLI, provision a Worker, or run a checkout.

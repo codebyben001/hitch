@@ -370,6 +370,32 @@ test("absent ids come from source order and a repeated import stays idempotent",
   );
 });
 
+test("interrupted ID-less import recovers by original order or assigned ids", () => {
+  const [first, second] = sampleReports().slice(0, 2).map(({ id, ...report }) => report);
+  const partial = projectResume([first]);
+  assert.deepEqual(partial.imported, ["report-1"]);
+
+  // Model only the original batch's assigned ids, not a live Resume import.
+  // Retrying a narrowed ID-less selection loses the original position.
+  const narrowed = projectResume([second], partial.imported);
+  assert.deepEqual(narrowed.groups, []);
+  assert.deepEqual(narrowed.imported, ["report-1"]);
+
+  const replay = projectResume([first, second], partial.imported);
+  assert.deepEqual(replay.groups, [{ ...second, sightings: ["report-2"] }]);
+  assert.deepEqual(replay.imported, ["report-1", "report-2"]);
+
+  const explicit = projectResume([{ ...second, id: "report-2" }], partial.imported);
+  assert.deepEqual(explicit, replay);
+  assert.deepEqual(projectResume([first, second], replay.imported).groups, []);
+
+  for (const copy of [readFileSync(readmePath, "utf8"), readFileSync(skillPath, "utf8")]) {
+    assert.match(copy, /replay the original selection in its original order, or reuse the ids assigned before the interruption/);
+    assert.match(copy, /Do not derive new positional ids from a subset or reordered selection/);
+    assert.match(copy, /leave the affected count unconfirmed/);
+  }
+});
+
 test("mixed fallback and explicit report identities preserve distinct sightings and replay", () => {
   const checkout = {
     scope: fixtureScope, title: "Timeout", where: "test/checkout.mjs", failed: "retry",
