@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -56,6 +56,62 @@ test("report requires the failure, the place, and the evidence", () => {
     );
     assert.equal(missing.status, 2);
     assert.match(missing.stderr, /Missing where, evidence/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("report rejects bare value options without creating a store", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitch-test-"));
+  try {
+    const store = join(dir, "store.json");
+    const required = [
+      ["--title", "Broken deploy"],
+      ["--failed", "publish stopped"],
+      ["--where", "staging deploy"],
+      ["--evidence", "publish returned 503"],
+      ["--store", store],
+    ];
+    for (const [option] of [...required, ["--workaround"], ["--agent"], ["--machine"], ["--priority"], ["--tags"]]) {
+      const args = required.filter(([key]) => key !== option).flat();
+      const result = run(["report", ...args, option], dir);
+      assert.equal(result.status, 2, option);
+      assert.match(result.stderr, new RegExp(`Missing value for ${option}`));
+      assert.deepEqual(readdirSync(dir), [], option);
+    }
+    const result = run(["report", "--title", ...required.slice(1).flat()], dir);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Missing value for --title/);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("link and read commands reject bare value options without changing the existing store", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitch-test-"));
+  try {
+    const store = join(dir, "store.json");
+    const report = run([
+      "report", "--store", store, "--title", "Broken deploy", "--where", "staging",
+      "--failed", "publish stopped", "--evidence", "publish returned 503",
+    ], dir);
+    assert.equal(report.status, 0);
+    const before = readFileSync(store, "utf8");
+    const pr = "https://github.com/example/invented-factory/pull/9";
+    for (const [command, option] of [
+      [["link", "--store", store, "--pr", pr], "--id"],
+      [["link", "--store", store, "--id", "hitch-1"], "--pr"],
+      [["link", "--id", "hitch-1", "--pr", pr], "--store"],
+      [["list"], "--store"],
+      [["triage"], "--store"],
+    ]) {
+      const result = run([...command, option], dir);
+      assert.equal(result.status, 2, option);
+      assert.match(result.stderr, new RegExp(`Missing value for ${option}`));
+      assert.deepEqual(readdirSync(dir), ["store.json"]);
+      assert.equal(readFileSync(store, "utf8"), before);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -7,6 +7,10 @@ import { fileURLToPath } from "node:url";
 const root = dirname(fileURLToPath(import.meta.url));
 const priorities = ["high", "medium", "low"];
 const defaultStore = join(process.cwd(), "hitch-store.json");
+const valueOptions = new Set([
+  "title", "failed", "where", "evidence", "workaround", "agent", "machine",
+  "priority", "tags", "store", "id", "pr",
+]);
 
 function usage() {
   return `Hitch files the hitch an agent hit.
@@ -32,6 +36,7 @@ function parseArgs(argv) {
     const key = token.slice(2);
     const next = argv[i + 1];
     if (next === undefined || next.startsWith("--")) {
+      if (valueOptions.has(key)) throw new Error(`Missing value for --${key}.`);
       out[key] = true;
     } else {
       out[key] = next;
@@ -306,10 +311,9 @@ function fail(message, code = 2) {
 }
 
 function main() {
-  const args = parseArgs(process.argv.slice(2));
-  const command = args._[0] ?? "demo";
-
   try {
+    const args = parseArgs(process.argv.slice(2));
+    const command = args._[0] ?? "demo";
     if (command === "help" || args.help) {
       print(usage());
     } else if (command === "demo") {
