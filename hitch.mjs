@@ -58,6 +58,10 @@ function fingerprint(report) {
   return `${norm(report.title)}|${norm(report.where)}|${norm(report.failed)}`;
 }
 
+function reportIdentity(report) {
+  return JSON.stringify([norm(report.title), norm(report.where), norm(report.failed)]);
+}
+
 function parseTags(value) {
   if (!value) return [];
   return String(value)
@@ -70,9 +74,29 @@ function emptyStore() {
   return { nextId: 1, issues: [] };
 }
 
+function validateIssueIds(store) {
+  if (!store || !Array.isArray(store.issues) || !Number.isSafeInteger(store.nextId) || store.nextId < 1) {
+    throw new Error("Invalid Hitch store: expected issues and a positive integer nextId. Repair a copy before retrying.");
+  }
+  const ids = new Set();
+  for (const issue of store.issues) {
+    const number = typeof issue?.id === "string" && /^hitch-([1-9]\d*)$/.test(issue.id)
+      ? Number(issue.id.slice(6))
+      : NaN;
+    if (!Number.isSafeInteger(number) || ids.has(number)) {
+      throw new Error("Invalid Hitch store: missing, invalid or duplicate issue ID. Repair a copy before retrying.");
+    }
+    if (number >= store.nextId) {
+      throw new Error("Invalid Hitch store: nextId must exceed every existing issue ID. Repair a copy before retrying.");
+    }
+    ids.add(number);
+  }
+  return store;
+}
+
 function loadStore(path) {
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return validateIssueIds(JSON.parse(readFileSync(path, "utf8")));
   } catch (error) {
     if (error && error.code === "ENOENT") return emptyStore();
     throw error;
@@ -121,8 +145,16 @@ function fileReport(store, input) {
     }
   }
 
-  const key = fingerprint(report);
-  const existing = store.issues.find((issue) => issue.fingerprint === key);
+  const key = reportIdentity(report);
+  // Keep the historic on-disk fingerprint for older readers. Match the actual
+  // fields instead of trusting an ambiguous delimiter-joined key.
+  const matches = store.issues.filter((issue) => reportIdentity(issue) === key);
+  // A legacy store can have multiple valid IDs with one normalized identity.
+  // Never pick the first one and report an unconfirmed sighting as a duplicate.
+  if (matches.length > 1) {
+    throw new Error("Ambiguous Hitch issue identity: multiple existing issues match. Do not write another sighting until identity is resolved in a copy.");
+  }
+  const existing = matches[0];
   const sighting = {
     agent: report.agent,
     machine: report.machine,
@@ -140,6 +172,10 @@ function fileReport(store, input) {
     return { issue: existing, duplicate: true };
   }
 
+  if (store.nextId === Number.MAX_SAFE_INTEGER) {
+    throw new Error("Hitch issue ID space exhausted. Preserve the existing store and use a new store for new issues.");
+  }
+
   const issue = {
     id: `hitch-${store.nextId}`,
     title: report.title,
@@ -151,7 +187,7 @@ function fileReport(store, input) {
     tags: report.tags,
     status: "open",
     pr: null,
-    fingerprint: key,
+    fingerprint: fingerprint(report),
     sightings: [sighting],
   };
   store.nextId += 1;
