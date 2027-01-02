@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -557,4 +557,143 @@ test("an existing stored user report stays on the historical tracker", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test("delimiter-bearing title and location are distinct issues, including in an old store", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitch-tuple-"));
+  try {
+    const store = join(dir, "store.json");
+    const report = (title, where, failed, evidence) => run([
+      "report", "--store", store, "--title", title, "--where", where,
+      "--failed", failed, "--evidence", evidence,
+    ], dir);
+    assert.match(report("parse|normalize", "cli", "invalid input", "invented A").stdout, /Filed hitch-1/);
+    // Reproduce the persisted shape created by older releases; no migration is needed.
+    const old = JSON.parse(readFileSync(store, "utf8"));
+    old.issues[0].fingerprint = "parse|normalize|cli|invalid input";
+    writeFileSync(store, JSON.stringify(old));
+
+    const other = report("parse", "normalize|cli", "invalid input", "invented B");
+    assert.equal(other.status, 0);
+    assert.match(other.stdout, /Filed hitch-2/);
+    const distinct = JSON.parse(readFileSync(store, "utf8"));
+    assert.deepEqual(distinct.issues[0], old.issues[0]);
+    // Retain the historic persisted shape for rollback compatibility. The
+    // equal strings are no longer used as evidence that the reports match.
+    assert.equal(distinct.issues[0].fingerprint, distinct.issues[1].fingerprint);
+    assert.equal(distinct.issues.length, 2);
+    assert.equal(distinct.nextId, 3);
+
+    // Matching normalization is unchanged, and the previous issue's identity is preserved.
+    const repeated = report(" PARSE|NORMALIZE ", "CLI", "INVALID  INPUT", "invented A again");
+    assert.equal(repeated.status, 0);
+    assert.match(repeated.stdout, /Duplicate of hitch-1/);
+    const repeatedOther = report("PARSE", "NORMALIZE|CLI", "invalid  input", "invented B again");
+    assert.equal(repeatedOther.status, 0);
+    assert.match(repeatedOther.stdout, /Duplicate of hitch-2/);
+    const after = JSON.parse(readFileSync(store, "utf8"));
+    assert.equal(after.nextId, 3);
+    assert.deepEqual(after.issues.map(issue => issue.sightings.length), [2, 2]);
+    assert.equal(after.issues[0].fingerprint, old.issues[0].fingerprint);
+    assert.equal(after.issues[0].evidence, old.issues[0].evidence);
+    assert.match(run(["triage", "--store", store], dir).stdout, /unique issues: 2/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a stale or corrupt issue ID allocator never opens an ambiguous store", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitch-id-"));
+  try {
+    const store = join(dir, "store.json");
+    const report = (title) => run(["report", "--store", store, "--title", title,
+      "--where", "invented checkout", "--failed", "timeout", "--evidence", "example timeout"], dir);
+    assert.equal(report("First").status, 0);
+    const valid = JSON.parse(readFileSync(store, "utf8"));
+    const mutations = [
+      { ...valid, nextId: 1 },
+      { ...valid, nextId: "2" },
+      { ...valid, nextId: undefined },
+      { ...valid, nextId: 3, issues: [valid.issues[0], { ...valid.issues[0], title: "Another" }] },
+      { ...valid, nextId: 3, issues: [{ ...valid.issues[0], id: "hitch-x" }] },
+    ];
+    for (const corrupt of mutations) {
+      const bytes = JSON.stringify(corrupt, null, 2) + "\n";
+      writeFileSync(store, bytes);
+      for (const [command, result] of [
+        ["report", () => report("Second")],
+        ["link", () => run(["link", "--store", store, "--id", "hitch-1", "--pr", "https://github.com/example/invented/pull/42"], dir)],
+        ["list", () => run(["list", "--store", store], dir)],
+        ["triage", () => run(["triage", "--store", store], dir)],
+      ]) {
+        const response = result();
+        assert.equal(response.status, 2, command);
+        assert.match(response.stderr, /Invalid Hitch store.*issue ID|Invalid Hitch store.*nextId/);
+        assert.equal(readFileSync(store, "utf8"), bytes, command);
+      }
+    }
+    const exhausted = JSON.stringify({ ...valid, nextId: Number.MAX_SAFE_INTEGER }) + "\n";
+    writeFileSync(store, exhausted);
+    assert.equal(run(["list", "--store", store], dir).status, 0);
+    const exhaustedReport = report("Second");
+    assert.equal(exhaustedReport.status, 2);
+    assert.match(exhaustedReport.stderr, /issue ID space exhausted/);
+    assert.equal(readFileSync(store, "utf8"), exhausted);
+    writeFileSync(store, JSON.stringify({ ...valid, nextId: 8 }) + "\n");
+    assert.match(report("Second").stdout, /Filed hitch-8/);
+    const after = JSON.parse(readFileSync(store, "utf8"));
+    assert.deepEqual(after.issues.map((issue) => issue.id), ["hitch-1", "hitch-8"]);
+    assert.equal(after.nextId, 9);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("ambiguous legacy normalized identity refuses a new sighting without changing any record", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitch-legacy-ambiguity-"));
+  try {
+    const store = join(dir, "store.json");
+    const report = (title, where, failed, evidence) => run([
+      "report", "--store", store, "--title", title, "--where", where,
+      "--failed", failed, "--evidence", evidence, "--priority", "high", "--tags", "new",
+    ], dir);
+    assert.equal(report("Network failure", "Synthetic checkout", "Timed out", "invented one").status, 0);
+    assert.equal(report("Other failure", "Synthetic checkout", "Disk full", "invented other").status, 0);
+    const valid = JSON.parse(readFileSync(store, "utf8"));
+    const duplicate = {...structuredClone(valid.issues[0]), id:"hitch-3", title:" NETWORK  FAILURE ",
+      where:"SYNTHETIC CHECKOUT", failed:"TIMED  OUT", evidence:"invented legacy",
+      sightings:[{agent:"invented historical agent", machine:"local", workaround:"", evidence:"invented legacy"}]};
+    const ambiguous = {...valid, nextId:4, issues:[valid.issues[0], valid.issues[1], duplicate]};
+    for (const issues of [ambiguous.issues, [...ambiguous.issues].reverse()]) {
+      const fixture = {...ambiguous, issues};
+      const bytes = JSON.stringify(fixture, null, 2)+"\n";
+      writeFileSync(store, bytes);
+      assert.equal(run(["list", "--store", store],dir).status, 0);
+      assert.equal(run(["triage", "--store", store],dir).status, 0);
+      const rejected = report("network failure", "synthetic checkout", "timed out", "invented new");
+      assert.equal(rejected.status, 2, rejected.stdout);
+      assert.equal(rejected.stdout, "");
+      assert.match(rejected.stderr, /ambiguous.*identity.*do not.*write/i);
+      assert.equal(readFileSync(store, "utf8"), bytes);
+    }
+    const before = JSON.parse(readFileSync(store,"utf8"));
+    const unaffected = report("Other failure", "Synthetic checkout", "Disk full", "invented new other");
+    assert.equal(unaffected.status,0);
+    assert.match(unaffected.stdout,/Duplicate of hitch-2/);
+    const after = JSON.parse(readFileSync(store,"utf8"));
+    assert.deepEqual(after.issues.filter(issue=>issue.id!=="hitch-2"),before.issues.filter(issue=>issue.id!=="hitch-2"));
+    assert.equal(after.nextId, before.nextId);
+    assert.equal(after.issues.find(issue=>issue.id==="hitch-2").sightings.length,2);
+    assert.equal(run(["link","--store",store,"--id","hitch-3","--pr","https://example.invalid/pull/42"],dir).status,0);
+    const linked=JSON.parse(readFileSync(store,"utf8"));
+    assert.deepEqual(linked.issues.filter(issue=>issue.id!=="hitch-3"),after.issues.filter(issue=>issue.id!=="hitch-3"));
+    assert.equal(linked.issues.find(issue=>issue.id==="hitch-3").pr,"https://example.invalid/pull/42");
+    const fresh=report("New failure","Synthetic checkout","Unrelated condition","invented fresh");
+    assert.equal(fresh.status,0);assert.match(fresh.stdout,/Filed hitch-4/);
+    const repeated=report(" NEW  FAILURE ","SYNTHETIC CHECKOUT","UNRELATED CONDITION","invented repeat");
+    assert.equal(repeated.status,0);assert.match(repeated.stdout,/Duplicate of hitch-4/);
+    const final=JSON.parse(readFileSync(store,"utf8"));
+    assert.deepEqual(final.issues.filter(issue=>issue.id!=="hitch-4"),linked.issues);
+    assert.equal(final.nextId,5);
+    assert.equal(final.issues.find(issue=>issue.id==="hitch-4").sightings.length,2);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
